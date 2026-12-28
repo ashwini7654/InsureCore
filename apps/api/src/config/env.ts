@@ -2,6 +2,7 @@ export interface AppConfig {
   port: number;
   nodeEnv: string;
   corsOrigin: string;
+  databaseUrl?: string;
   jwtAccessSecret: string;
   jwtRefreshSecret: string;
   jwtAccessExpiresIn: string;
@@ -14,6 +15,7 @@ export function loadConfig(): AppConfig {
     port: Number(process.env.PORT || 4000),
     nodeEnv,
     corsOrigin: process.env.CORS_ORIGIN || "http://localhost:3000",
+    databaseUrl: process.env.DATABASE_URL || undefined,
     jwtAccessSecret:
       process.env.JWT_ACCESS_SECRET || "dev-only-insurecore-access-key-change-me",
     jwtRefreshSecret:
