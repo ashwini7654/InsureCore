@@ -24,11 +24,19 @@ export function createInsuranceRouter(deps: {
   quoteService: QuoteService;
   policyService: PolicyService;
   claimService: ClaimService;
+  listAuditLogs: () => Promise<import("../types/domain.js").AuditLogRecord[]>;
   requireAuth: RequestHandler;
   requireRole: (...roles: UserRole[]) => RequestHandler;
 }): Router {
   const router = Router();
-  const { quoteService, policyService, claimService, requireAuth, requireRole } = deps;
+  const {
+    quoteService,
+    policyService,
+    claimService,
+    listAuditLogs,
+    requireAuth,
+    requireRole,
+  } = deps;
 
   // Products (public catalog)
   router.get("/products", async (req, res, next) => {
@@ -54,7 +62,7 @@ export function createInsuranceRouter(deps: {
   router.get("/quotes", requireAuth, async (req, res, next) => {
     try {
       const query = paginationQuerySchema.parse(req.query);
-      const quotes = await quoteService.listQuotes(query.status);
+      const quotes = await quoteService.listQuotes(req.authUser!, query.status);
       const paged = paginate(quotes, query.page, query.limit);
       sendSuccess(res, req, 200, paged.items, paged.meta);
     } catch (err) {
@@ -64,7 +72,11 @@ export function createInsuranceRouter(deps: {
 
   router.get("/quotes/:id", requireAuth, async (req, res, next) => {
     try {
-      const quote = await quoteService.getQuote(String(req.params.id));
+      const quote = await quoteService.getQuote(
+        String(req.params.id),
+        req.authUser!,
+        req.requestId
+      );
       sendSuccess(res, req, 200, quote);
     } catch (err) {
       next(err);
@@ -119,7 +131,11 @@ export function createInsuranceRouter(deps: {
 
   router.get("/policies/:id", requireAuth, async (req, res, next) => {
     try {
-      const policy = await policyService.getPolicy(String(req.params.id), req.authUser!);
+      const policy = await policyService.getPolicy(
+        String(req.params.id),
+        req.authUser!,
+        req.requestId
+      );
       sendSuccess(res, req, 200, policy);
     } catch (err) {
       next(err);
@@ -188,8 +204,25 @@ export function createInsuranceRouter(deps: {
 
   router.get("/claims/:id", requireAuth, async (req, res, next) => {
     try {
-      const claim = await claimService.getClaim(String(req.params.id), req.authUser!);
+      const claim = await claimService.getClaim(
+        String(req.params.id),
+        req.authUser!,
+        req.requestId
+      );
       sendSuccess(res, req, 200, claim);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.get("/claims/:id/evidence", requireAuth, async (req, res, next) => {
+    try {
+      const evidence = await claimService.getClaimEvidence(
+        String(req.params.id),
+        req.authUser!,
+        req.requestId
+      );
+      sendSuccess(res, req, 200, evidence);
     } catch (err) {
       next(err);
     }
@@ -201,7 +234,8 @@ export function createInsuranceRouter(deps: {
       const evidence = await claimService.registerEvidence(
         String(req.params.id),
         input,
-        req.authUser!
+        req.authUser!,
+        req.requestId
       );
       sendSuccess(res, req, 201, evidence);
     } catch (err) {
@@ -273,6 +307,23 @@ export function createInsuranceRouter(deps: {
           req.authUser!
         );
         sendSuccess(res, req, 201, settlement);
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  // Audit Logs (Administrator only)
+  router.get(
+    "/audit-logs",
+    requireAuth,
+    requireRole("administrator"),
+    async (req, res, next) => {
+      try {
+        const query = paginationQuerySchema.parse(req.query);
+        const logs = await listAuditLogs();
+        const paged = paginate(logs, query.page, query.limit);
+        sendSuccess(res, req, 200, paged.items, paged.meta);
       } catch (err) {
         next(err);
       }

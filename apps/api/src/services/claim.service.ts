@@ -82,15 +82,60 @@ export class ClaimService {
     return scoped.filter((c) => c.status === statusFilter);
   }
 
-  async getClaim(id: string, actor: PublicUser): Promise<ClaimRecord> {
+  async getClaim(id: string, actor: PublicUser, requestId?: string): Promise<ClaimRecord> {
     const claim = await this.repo.findClaimById(id);
     if (!claim) {
       throw new AppError(404, "CLAIM_NOT_FOUND", "Claim was not found.");
     }
     if (actor.role === "policyholder" && claim.holderUserId !== actor.id) {
+      await this.repo.appendAuditLog({
+        id: `aud-${crypto.randomUUID()}`,
+        timestamp: new Date().toISOString(),
+        actorUserId: actor.id,
+        actorRole: actor.role,
+        action: `Denied cross-user claim access ${claim.claimNumber}${requestId ? ` [requestId=${requestId}]` : ""}`,
+        entityType: "claim",
+        entityId: claim.id,
+        outcome: "denied",
+      });
       throw new AppError(403, "FORBIDDEN", "You do not have access to this claim.");
     }
     return claim;
+  }
+
+  async getClaimEvidence(
+    claimId: string,
+    actor: PublicUser,
+    requestId?: string
+  ): Promise<ClaimEvidenceRecord[]> {
+    const claim = await this.getClaim(claimId, actor, requestId);
+    const allowedDocumentRoles = new Set([
+      "policyholder",
+      "claims_officer",
+      "underwriter",
+      "finance_officer",
+      "administrator",
+    ]);
+
+    if (!allowedDocumentRoles.has(actor.role)) {
+      await this.repo.appendAuditLog({
+        id: `aud-${crypto.randomUUID()}`,
+        timestamp: new Date().toISOString(),
+        actorUserId: actor.id,
+        actorRole: actor.role,
+        action: `Denied claim evidence access for ${claim.claimNumber}${requestId ? ` [requestId=${requestId}]` : ""}`,
+        entityType: "claim_document",
+        entityId: claim.id,
+        outcome: "denied",
+      });
+      throw new AppError(
+        403,
+        "FORBIDDEN",
+        "Your role is not permitted to access claim evidence documents."
+      );
+    }
+
+    return claim.evidence;
   }
 
   async registerEvidence(
@@ -101,9 +146,22 @@ export class ClaimService {
       fileSizeKb: number;
       checksumSha256?: string;
     },
-    actor: PublicUser
+    actor: PublicUser,
+    requestId?: string
   ): Promise<ClaimEvidenceRecord> {
-    const claim = await this.getClaim(claimId, actor);
+    const claim = await this.getClaim(claimId, actor, requestId);
+    if (
+      actor.role !== "policyholder" &&
+      actor.role !== "claims_officer" &&
+      actor.role !== "administrator"
+    ) {
+      throw new AppError(
+        403,
+        "FORBIDDEN",
+        "Only the owning policyholder or claims staff can upload claim evidence."
+      );
+    }
+
     const evidence: ClaimEvidenceRecord = {
       id: `ev-${crypto.randomUUID()}`,
       claimId: claim.id,

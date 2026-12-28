@@ -4,6 +4,7 @@ import type { AppConfig } from "../config/env.js";
 import type { InsuranceRepository } from "../repositories/store.js";
 import type { UserRole } from "../types/domain.js";
 import { AppError } from "../utils/errors.js";
+import { recordSecurityAudit } from "../utils/security.js";
 
 export const ACCESS_COOKIE_NAME = "insurecore_access_token";
 export const REFRESH_COOKIE_NAME = "insurecore_refresh_token";
@@ -26,6 +27,15 @@ export function createAuthMiddleware(config: AppConfig, repo: InsuranceRepositor
 
       const token = cookieToken || bearerToken;
       if (!token) {
+        await recordSecurityAudit(repo, {
+          actorUserId: "anonymous",
+          actorRole: "anonymous",
+          action: `Unauthenticated access attempt to ${req.method} ${req.originalUrl}`,
+          entityType: "auth",
+          entityId: req.path,
+          outcome: "denied",
+          requestId: req.requestId,
+        }).catch(() => {});
         return next(new AppError(401, "UNAUTHORIZED", "Authentication is required."));
       }
 
@@ -54,11 +64,20 @@ export function createAuthMiddleware(config: AppConfig, repo: InsuranceRepositor
 
   const requireRole =
     (...allowedRoles: UserRole[]) =>
-    (req: Request, _res: Response, next: NextFunction) => {
+    async (req: Request, _res: Response, next: NextFunction) => {
       if (!req.authUser) {
         return next(new AppError(401, "UNAUTHORIZED", "Authentication is required."));
       }
       if (!allowedRoles.includes(req.authUser.role)) {
+        await recordSecurityAudit(repo, {
+          actorUserId: req.authUser.id,
+          actorRole: req.authUser.role,
+          action: `Role denied for ${req.method} ${req.originalUrl}`,
+          entityType: "auth",
+          entityId: req.path,
+          outcome: "denied",
+          requestId: req.requestId,
+        }).catch(() => {});
         return next(
           new AppError(
             403,

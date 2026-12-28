@@ -1,4 +1,5 @@
 import type { Request, Response } from "express";
+import { redactSensitiveFields } from "./security.js";
 
 export interface PaginationMeta {
   page: number;
@@ -17,7 +18,7 @@ export function sendSuccess<T>(
   res.status(statusCode).json({
     success: true,
     requestId: req.requestId,
-    data,
+    data: redactSensitiveFields(data),
     ...(meta ? { meta } : {}),
   });
 }

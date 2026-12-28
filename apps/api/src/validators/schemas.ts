@@ -1,4 +1,9 @@
 import { z } from "zod";
+import {
+  ALLOWED_EVIDENCE_MIME_TYPES,
+  isSafeFilename,
+  MAX_EVIDENCE_SIZE_KB,
+} from "../utils/security.js";
 
 export const userRoleSchema = z.enum([
   "policyholder",
@@ -65,9 +70,23 @@ export const submitClaimSchema = z.object({
 });
 
 export const registerEvidenceSchema = z.object({
-  fileName: z.string().trim().min(1).max(200),
-  fileType: z.string().trim().min(1).max(100),
-  fileSizeKb: z.coerce.number().positive().max(51200),
+  fileName: z
+    .string()
+    .trim()
+    .min(1)
+    .max(200)
+    .refine(isSafeFilename, "Filename contains invalid or unsafe path characters."),
+  fileType: z
+    .string()
+    .trim()
+    .refine(
+      (mime) => ALLOWED_EVIDENCE_MIME_TYPES.has(mime.toLowerCase()),
+      "Unsupported file MIME type. Allowed: application/pdf, image/jpeg, image/png, text/csv."
+    ),
+  fileSizeKb: z.coerce
+    .number()
+    .positive()
+    .max(MAX_EVIDENCE_SIZE_KB, `File size must not exceed ${MAX_EVIDENCE_SIZE_KB} KB.`),
   checksumSha256: z.string().trim().optional(),
 });
 
