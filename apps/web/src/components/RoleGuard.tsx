@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Lock } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
-import { ROLE_LABELS, ROLE_PORTAL_ROUTES } from "@/lib/mock-data";
+import { ROLE_LABELS, ROLE_PORTAL_ROUTES } from "@/lib/constants";
 import type { UserRole } from "@/types/insurance";
 
 interface RoleGuardProps {

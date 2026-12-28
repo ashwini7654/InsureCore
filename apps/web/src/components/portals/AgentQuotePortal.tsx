@@ -7,7 +7,7 @@ import { RoleGuard } from "@/components/RoleGuard";
 import { StatusBadge } from "@/components/StatusBadge";
 import { useAuth } from "@/context/AuthContext";
 import { insuranceApi } from "@/lib/api-client";
-import { calculatePreviewBreakdown, INSURANCE_PRODUCTS } from "@/lib/mock-data";
+import { calculatePreviewBreakdown, INSURANCE_PRODUCTS } from "@/lib/constants";
 import { formatSafeError } from "@/lib/safe-error";
 import { quoteRequestSchema } from "@/lib/schemas";
 

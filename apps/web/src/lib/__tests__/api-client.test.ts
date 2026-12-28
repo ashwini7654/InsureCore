@@ -1,6 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { insuranceApi } from "@/lib/api-client";
-import { SYNTHETIC_USERS } from "@/lib/mock-data";
+import type { AuthUser } from "@/types/insurance";
+
+const TEST_FINANCE_OFFICER: AuthUser = {
+  id: "usr-fo-1",
+  fullName: "Elena Rostova",
+  email: "e.rostova@insurecore.example",
+  role: "finance_officer",
+};
 
 describe("insuranceApi live backend envelope integration", () => {
   const originalUseApi = process.env.NEXT_PUBLIC_USE_API;
@@ -51,7 +58,7 @@ describe("insuranceApi live backend envelope integration", () => {
 
     const settled = await insuranceApi.markClaimSettled(
       "clm-1",
-      SYNTHETIC_USERS.finance_officer
+      TEST_FINANCE_OFFICER
     );
     expect(settled.status).toBe("settled");
     expect(fetchSpy).toHaveBeenNthCalledWith(

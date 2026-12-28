@@ -3,9 +3,10 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Menu, ShieldCheck, X, LogOut, ChevronDown } from "lucide-react";
+import { Menu, X, LogOut, ChevronDown } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
-import { ROLE_LABELS, ROLE_PORTAL_ROUTES } from "@/lib/mock-data";
+import { insuranceApi } from "@/lib/api-client";
+import { ROLE_LABELS, ROLE_PORTAL_ROUTES } from "@/lib/constants";
 
 const NAV_LINKS = [
   { href: "/#products", label: "Coverage" },
@@ -23,7 +24,8 @@ export function Navbar() {
   const { user, logout } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    await insuranceApi.logout();
     logout();
     setMobileOpen(false);
     router.push("/");
@@ -36,9 +38,13 @@ export function Navbar() {
           href="/"
           className="flex items-center gap-2.5 text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-500 rounded-md"
         >
-          <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-700 text-white shadow-sm">
-            <ShieldCheck className="h-5 w-5" aria-hidden="true" />
-          </span>
+          <img
+            src="/insurecore-logo.png"
+            alt="InsureCore logo"
+            width={36}
+            height={36}
+            className="h-9 w-9 rounded-lg border border-slate-200 object-cover shadow-sm"
+          />
           <div>
             <span className="text-lg font-bold tracking-tight text-slate-900">
               InsureCore

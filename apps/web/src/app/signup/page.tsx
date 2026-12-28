@@ -3,10 +3,10 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertCircle, ShieldCheck } from "lucide-react";
+import { AlertCircle } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { insuranceApi } from "@/lib/api-client";
-import { ROLE_LABELS, ROLE_PORTAL_ROUTES } from "@/lib/mock-data";
+import { ROLE_LABELS, ROLE_PORTAL_ROUTES } from "@/lib/constants";
 import { formatSafeError } from "@/lib/safe-error";
 import { signupSchema } from "@/lib/schemas";
 import type { UserRole } from "@/types/insurance";
@@ -71,9 +71,13 @@ export default function SignupPage() {
     <div className="mx-auto max-w-lg px-4 py-12 sm:px-6 lg:py-16">
       <div className="rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
         <div className="flex items-center gap-2.5">
-          <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-700 text-white">
-            <ShieldCheck className="h-5 w-5" aria-hidden="true" />
-          </span>
+          <img
+            src="/insurecore-logo.png"
+            alt="InsureCore logo"
+            width={36}
+            height={36}
+            className="h-9 w-9 rounded-lg border border-slate-200 object-cover"
+          />
           <div>
             <h1 className="text-xl font-bold text-slate-900">Create your InsureCore account</h1>
             <p className="text-xs text-slate-500">

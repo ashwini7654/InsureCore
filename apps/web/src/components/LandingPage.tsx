@@ -12,7 +12,7 @@ import {
   ShieldAlert,
   TrendingUp,
 } from "lucide-react";
-import { INSURANCE_PRODUCTS } from "@/lib/mock-data";
+import { INSURANCE_PRODUCTS } from "@/lib/constants";
 
 const PRODUCT_ICONS = {
   auto: Car,

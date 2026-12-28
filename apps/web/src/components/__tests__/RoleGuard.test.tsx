@@ -2,8 +2,22 @@ import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { screen, waitFor } from "@testing-library/react";
 import { RoleGuard } from "@/components/RoleGuard";
-import { SYNTHETIC_USERS } from "@/lib/mock-data";
 import { renderWithProviders } from "@/test-utils";
+import type { AuthUser } from "@/types/insurance";
+
+const TEST_POLICYHOLDER: AuthUser = {
+  id: "usr-ph-1",
+  fullName: "Maya Lin",
+  email: "maya.lin@example.com",
+  role: "policyholder",
+};
+
+const TEST_UNDERWRITER: AuthUser = {
+  id: "usr-uw-1",
+  fullName: "Priya Nair",
+  email: "p.nair@insurecore.example",
+  role: "underwriter",
+};
 
 const replaceMock = vi.fn();
 
@@ -37,7 +51,7 @@ describe("RoleGuard authorization boundaries", () => {
       <RoleGuard allowedRoles={["underwriter"]} portalTitle="Underwriter Workbench">
         <div>Secret Underwriting Queue</div>
       </RoleGuard>,
-      { user: SYNTHETIC_USERS.policyholder }
+      { user: TEST_POLICYHOLDER }
     );
 
     expect(screen.getByRole("alert")).toHaveTextContent(/access restricted/i);
@@ -49,7 +63,7 @@ describe("RoleGuard authorization boundaries", () => {
       <RoleGuard allowedRoles={["underwriter"]} portalTitle="Underwriter Workbench">
         <div>Secret Underwriting Queue</div>
       </RoleGuard>,
-      { user: SYNTHETIC_USERS.underwriter }
+      { user: TEST_UNDERWRITER }
     );
 
     expect(screen.getByText("Secret Underwriting Queue")).toBeInTheDocument();
