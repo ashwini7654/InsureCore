@@ -21,6 +21,10 @@ uvicorn app.main:app --reload --port 8000
 - `POST /api/v1/rating/quote` — Calculates itemized `Decimal` premium breakdown
 - `POST /api/v1/eligibility/policy` — Evaluates policy status, effective date bounds, and excluded perils
 - `POST /api/v1/rating/claim` — Calculates eligible claim payout after deductible and coverage limit cap
+- `GET /api/v1/analytics/claims/summary` — Advisory claim volumes & turnaround metrics (supports `product_code`, `region`, `status` filters)
+- `GET /api/v1/analytics/claims/anomalies` — Advisory anomaly indicators for human review (supports `min_score`)
+- `GET /api/v1/analytics/risk-report` — Advisory loss ratio, approval/rejection rates, and exposure grouped by product/region
+- `POST /api/v1/analytics/claims/evaluate` — Evaluates a custom synthetic claims dataset and returns summary, anomalies, and risk report
 
 ## Tests & Benchmark
 
@@ -56,3 +60,4 @@ Sample `POST /api/v1/rating/quote` response:
 - **Zero Floating-Point Money Math**: All rates, loadings, deductibles, taxes, and payouts use `decimal.Decimal` quantized to `0.01` with `ROUND_HALF_UP`.
 - **Explicit Rule Versioning**: Every response includes `rule_version` (`2026.1.0`) so quotes and claim calculations are reproducible across rule updates.
 - **No Uncontrolled Exceptions**: Domain validation errors return `400`/`422`; unexpected errors return a sanitized `500` without stack traces.
+- **Advisory-Only Analytics**: All analytics responses include `advisory_only: true` and `recommended_action: "human_review_required"` on anomaly flags. Analytics metrics inform underwriters and claims officers without automatically approving, rejecting, or settling any policy or claim.
