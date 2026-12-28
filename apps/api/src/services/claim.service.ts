@@ -1,13 +1,19 @@
 import crypto from "node:crypto";
+import {
+  assertTransitionAllowed,
+  evaluateClaimCompleteness,
+} from "../modules/claims/workflow.js";
 import type { InsuranceRepository } from "../repositories/store.js";
 import type {
   AppealRecord,
   ClaimEvidenceRecord,
   ClaimRecord,
+  ClaimStatus,
   PublicUser,
   SettlementRecord,
 } from "../types/domain.js";
 import { AppError } from "../utils/errors.js";
+import { recordSecurityAudit } from "../utils/security.js";
 
 export class ClaimService {
   constructor(private readonly repo: InsuranceRepository) {}
@@ -52,6 +58,8 @@ export class ClaimService {
       claimedAmount: input.claimedAmount,
       description: input.description,
       status: "submitted",
+      version: 1,
+      appealCount: 0,
       evidence: [],
       submittedAt: new Date().toISOString(),
     };
@@ -184,6 +192,99 @@ export class ClaimService {
     return evidence;
   }
 
+  async runCompletenessCheck(
+    claimId: string,
+    actor: PublicUser,
+    requestId?: string
+  ): Promise<ClaimRecord> {
+    const claim = await this.getClaim(claimId, actor, requestId);
+    const policy = await this.repo.findPolicyById(claim.policyId);
+    const result = evaluateClaimCompleteness(claim, policy);
+
+    if (!result.complete) {
+      if (claim.status === "submitted") {
+        assertTransitionAllowed(claim.status, "completeness_check");
+        await this.repo.saveClaim({
+          ...claim,
+          status: "completeness_check",
+          version: (claim.version ?? 1) + 1,
+        });
+        await recordSecurityAudit(this.repo, {
+          actorUserId: actor.id,
+          actorRole: actor.role,
+          action: `Transitioned claim ${claim.claimNumber} ${claim.status} -> completeness_check (incomplete)`,
+          entityType: "claim",
+          entityId: claim.id,
+          outcome: "success",
+          requestId,
+        });
+      }
+      throw new AppError(
+        422,
+        "CLAIM_INCOMPLETE",
+        "Claim is incomplete and cannot advance to under_review.",
+        { missingItems: result.missingItems }
+      );
+    }
+
+    assertTransitionAllowed(claim.status, "under_review");
+    const updated: ClaimRecord = {
+      ...claim,
+      status: "under_review",
+      version: (claim.version ?? 1) + 1,
+    };
+    await this.repo.saveClaim(updated);
+    await recordSecurityAudit(this.repo, {
+      actorUserId: actor.id,
+      actorRole: actor.role,
+      action: `Transitioned claim ${claim.claimNumber} ${claim.status} -> under_review`,
+      entityType: "claim",
+      entityId: claim.id,
+      outcome: "success",
+      requestId,
+    });
+    return updated;
+  }
+
+  async assignClaim(
+    claimId: string,
+    assigneeUserId: string,
+    actor: PublicUser,
+    requestId?: string
+  ): Promise<ClaimRecord> {
+    const claim = await this.repo.findClaimById(claimId);
+    if (!claim) {
+      throw new AppError(404, "CLAIM_NOT_FOUND", "Claim was not found.");
+    }
+
+    const assignee = await this.repo.findUserById(assigneeUserId);
+    if (!assignee || (assignee.role !== "claims_officer" && assignee.role !== "administrator")) {
+      throw new AppError(
+        400,
+        "INVALID_ASSIGNEE",
+        "Assignee must be a valid claims_officer or administrator."
+      );
+    }
+
+    const updated: ClaimRecord = {
+      ...claim,
+      assignedToUserId: assignee.id,
+      assignedAt: new Date().toISOString(),
+      version: (claim.version ?? 1) + 1,
+    };
+    await this.repo.saveClaim(updated);
+    await recordSecurityAudit(this.repo, {
+      actorUserId: actor.id,
+      actorRole: actor.role,
+      action: `Assigned claim ${claim.claimNumber} to ${assignee.id}`,
+      entityType: "claim",
+      entityId: claim.id,
+      outcome: "success",
+      requestId,
+    });
+    return updated;
+  }
+
   async assessClaim(
     claimId: string,
     input: {
@@ -191,20 +292,26 @@ export class ClaimService {
       approvedAmount?: number;
       rationale: string;
     },
-    actor: PublicUser
+    actor: PublicUser,
+    requestId?: string
   ): Promise<ClaimRecord> {
     const claim = await this.repo.findClaimById(claimId);
     if (!claim) {
       throw new AppError(404, "CLAIM_NOT_FOUND", "Claim was not found.");
     }
 
-    if (claim.status === "approved" || claim.status === "settled") {
+    if (
+      input.decision === "approved" &&
+      (claim.status === "approved" || claim.status === "settled")
+    ) {
       throw new AppError(
         409,
         "DUPLICATE_CLAIM_APPROVAL",
         "Claim has already been approved or settled and cannot be approved again."
       );
     }
+
+    assertTransitionAllowed(claim.status, input.decision);
 
     const approvedAmount =
       input.decision === "approved"
@@ -215,6 +322,7 @@ export class ClaimService {
       ...claim,
       status: input.decision,
       approvedAmount,
+      version: (claim.version ?? 1) + 1,
       assessment: {
         id: `asm-${crypto.randomUUID()}`,
         claimId: claim.id,
@@ -227,15 +335,14 @@ export class ClaimService {
     };
 
     await this.repo.saveClaim(updated);
-    await this.repo.appendAuditLog({
-      id: `aud-${crypto.randomUUID()}`,
-      timestamp: new Date().toISOString(),
+    await recordSecurityAudit(this.repo, {
       actorUserId: actor.id,
       actorRole: actor.role,
-      action: `Assessed claim ${claim.claimNumber}: ${input.decision}`,
+      action: `Transitioned claim ${claim.claimNumber} ${claim.status} -> ${input.decision} (${input.rationale})`,
       entityType: "claim",
       entityId: claim.id,
       outcome: "success",
+      requestId,
     });
 
     return updated;
@@ -243,16 +350,18 @@ export class ClaimService {
 
   async submitAppeal(
     input: { claimId: string; reason: string },
-    actor: PublicUser
+    actor: PublicUser,
+    requestId?: string
   ): Promise<AppealRecord> {
-    const claim = await this.getClaim(input.claimId, actor);
-    if (claim.status !== "rejected") {
+    const claim = await this.getClaim(input.claimId, actor, requestId);
+    if ((claim.appealCount ?? 0) >= 1) {
       throw new AppError(
         409,
-        "APPEAL_NOT_ELIGIBLE",
-        "Only rejected claims can be appealed."
+        "APPEAL_LIMIT_REACHED",
+        "This claim has already been appealed once."
       );
     }
+    assertTransitionAllowed(claim.status, "appealed");
 
     const now = new Date().toISOString();
     const appeal: AppealRecord = {
@@ -266,14 +375,33 @@ export class ClaimService {
     };
 
     await this.repo.saveAppeal(appeal);
-    await this.repo.saveClaim({ ...claim, status: "appealed" });
+    await this.repo.saveClaim({
+      ...claim,
+      status: "appealed",
+      appealCount: (claim.appealCount ?? 0) + 1,
+      version: (claim.version ?? 1) + 1,
+    });
+    await recordSecurityAudit(this.repo, {
+      actorUserId: actor.id,
+      actorRole: actor.role,
+      action: `Transitioned claim ${claim.claimNumber} ${claim.status} -> appealed`,
+      entityType: "claim",
+      entityId: claim.id,
+      outcome: "success",
+      requestId,
+    });
     return appeal;
   }
 
   async reviewAppeal(
     appealId: string,
-    input: { status: "upheld" | "overturned"; reviewNotes: string },
-    actor: PublicUser
+    input: {
+      status: "upheld" | "overturned" | "approved" | "rejected";
+      reviewNotes: string;
+      approvedAmount?: number;
+    },
+    actor: PublicUser,
+    requestId?: string
   ): Promise<AppealRecord> {
     const appeal = await this.repo.findAppealById(appealId);
     if (!appeal) {
@@ -283,30 +411,58 @@ export class ClaimService {
       throw new AppError(409, "APPEAL_ALREADY_REVIEWED", "Appeal has already been reviewed.");
     }
 
-    const updated: AppealRecord = {
+    const claim = await this.repo.findClaimById(appeal.claimId);
+    if (!claim) {
+      throw new AppError(404, "CLAIM_NOT_FOUND", "Associated claim was not found.");
+    }
+
+    const nextClaimStatus: ClaimStatus =
+      input.status === "overturned"
+        ? "under_review"
+        : input.status === "approved"
+        ? "approved"
+        : "rejected";
+
+    assertTransitionAllowed(claim.status, nextClaimStatus);
+
+    const updatedAppeal: AppealRecord = {
       ...appeal,
-      status: input.status,
+      status: input.status === "approved" ? "overturned" : input.status === "rejected" ? "upheld" : input.status,
       reviewedByUserId: actor.id,
       reviewNotes: input.reviewNotes,
       updatedAt: new Date().toISOString(),
     };
-    await this.repo.saveAppeal(updated);
+    await this.repo.saveAppeal(updatedAppeal);
 
-    const claim = await this.repo.findClaimById(appeal.claimId);
-    if (claim) {
-      await this.repo.saveClaim({
-        ...claim,
-        status: input.status === "overturned" ? "under_review" : "rejected",
-      });
-    }
+    const nextApprovedAmount =
+      nextClaimStatus === "approved"
+        ? input.approvedAmount ?? claim.claimedAmount
+        : claim.approvedAmount;
 
-    return updated;
+    await this.repo.saveClaim({
+      ...claim,
+      status: nextClaimStatus,
+      approvedAmount: nextApprovedAmount,
+      version: (claim.version ?? 1) + 1,
+    });
+    await recordSecurityAudit(this.repo, {
+      actorUserId: actor.id,
+      actorRole: actor.role,
+      action: `Transitioned claim ${claim.claimNumber} ${claim.status} -> ${nextClaimStatus} via appeal review`,
+      entityType: "claim",
+      entityId: claim.id,
+      outcome: "success",
+      requestId,
+    });
+
+    return updatedAppeal;
   }
 
   async settleClaim(
     input: { claimId: string; amount?: number },
     idempotencyKey: string | undefined,
-    actor: PublicUser
+    actor: PublicUser,
+    requestId?: string
   ): Promise<SettlementRecord> {
     if (!idempotencyKey || idempotencyKey.trim().length === 0) {
       throw new AppError(
@@ -342,13 +498,7 @@ export class ClaimService {
       throw new AppError(404, "CLAIM_NOT_FOUND", "Claim was not found.");
     }
 
-    if (claim.status !== "approved") {
-      throw new AppError(
-        409,
-        "CLAIM_NOT_APPROVED",
-        "Only approved claims can be settled."
-      );
-    }
+    assertTransitionAllowed(claim.status, "settled");
 
     const payoutAmount = input.amount ?? claim.approvedAmount ?? claim.claimedAmount;
     const settlement: SettlementRecord = {
@@ -362,16 +512,19 @@ export class ClaimService {
     };
 
     await this.repo.saveSettlement(settlement);
-    await this.repo.saveClaim({ ...claim, status: "settled" });
-    await this.repo.appendAuditLog({
-      id: `aud-${crypto.randomUUID()}`,
-      timestamp: new Date().toISOString(),
+    await this.repo.saveClaim({
+      ...claim,
+      status: "settled",
+      version: (claim.version ?? 1) + 1,
+    });
+    await recordSecurityAudit(this.repo, {
       actorUserId: actor.id,
       actorRole: actor.role,
-      action: `Settled claim ${claim.claimNumber} ($${payoutAmount})`,
+      action: `Transitioned claim ${claim.claimNumber} ${claim.status} -> settled ($${payoutAmount})`,
       entityType: "settlement",
       entityId: settlement.id,
       outcome: "success",
+      requestId,
     });
 
     return settlement;

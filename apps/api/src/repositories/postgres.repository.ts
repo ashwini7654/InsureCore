@@ -336,6 +336,7 @@ export class PostgresInsuranceRepository implements InsuranceRepository {
     const client = await this.pool.connect();
     try {
       await client.query("BEGIN");
+      await client.query("SELECT id FROM claims WHERE id = $1 FOR UPDATE", [claim.id]);
       await client.query(
         `INSERT INTO claims (
           id, claim_number, policy_id, holder_user_id, holder_name,

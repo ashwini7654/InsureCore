@@ -157,6 +157,10 @@ export interface ClaimRecord {
   approvedAmount?: number;
   description: string;
   status: ClaimStatus;
+  version?: number;
+  appealCount?: number;
+  assignedToUserId?: string;
+  assignedAt?: string;
   evidence: ClaimEvidenceRecord[];
   assessment?: ClaimAssessmentRecord;
   submittedAt: string;

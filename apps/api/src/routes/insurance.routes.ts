@@ -7,6 +7,7 @@ import type { UserRole } from "../types/domain.js";
 import { paginate, sendSuccess } from "../utils/response.js";
 import {
   assessClaimSchema,
+  assignClaimSchema,
   createQuoteSchema,
   endorsePolicySchema,
   issuePolicySchema,
@@ -243,6 +244,39 @@ export function createInsuranceRouter(deps: {
     }
   });
 
+  router.post("/claims/:id/completeness-check", requireAuth, async (req, res, next) => {
+    try {
+      const claim = await claimService.runCompletenessCheck(
+        String(req.params.id),
+        req.authUser!,
+        req.requestId
+      );
+      sendSuccess(res, req, 200, claim);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post(
+    "/claims/:id/assign",
+    requireAuth,
+    requireRole("claims_officer", "administrator"),
+    async (req, res, next) => {
+      try {
+        const input = assignClaimSchema.parse(req.body);
+        const claim = await claimService.assignClaim(
+          String(req.params.id),
+          input.assigneeUserId,
+          req.authUser!,
+          req.requestId
+        );
+        sendSuccess(res, req, 200, claim);
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
   router.post(
     "/claims/:id/assessment",
     requireAuth,
@@ -253,7 +287,8 @@ export function createInsuranceRouter(deps: {
         const claim = await claimService.assessClaim(
           String(req.params.id),
           input,
-          req.authUser!
+          req.authUser!,
+          req.requestId
         );
         sendSuccess(res, req, 200, claim);
       } catch (err) {
@@ -266,7 +301,11 @@ export function createInsuranceRouter(deps: {
   router.post("/appeals", requireAuth, async (req, res, next) => {
     try {
       const input = submitAppealSchema.parse(req.body);
-      const appeal = await claimService.submitAppeal(input, req.authUser!);
+      const appeal = await claimService.submitAppeal(
+        input,
+        req.authUser!,
+        req.requestId
+      );
       sendSuccess(res, req, 201, appeal);
     } catch (err) {
       next(err);
@@ -283,7 +322,8 @@ export function createInsuranceRouter(deps: {
         const appeal = await claimService.reviewAppeal(
           String(req.params.id),
           input,
-          req.authUser!
+          req.authUser!,
+          req.requestId
         );
         sendSuccess(res, req, 200, appeal);
       } catch (err) {
@@ -304,7 +344,8 @@ export function createInsuranceRouter(deps: {
         const settlement = await claimService.settleClaim(
           input,
           idempotencyKey,
-          req.authUser!
+          req.authUser!,
+          req.requestId
         );
         sendSuccess(res, req, 201, settlement);
       } catch (err) {

@@ -101,9 +101,14 @@ export const submitAppealSchema = z.object({
   reason: z.string().trim().min(10).max(1000),
 });
 
+export const assignClaimSchema = z.object({
+  assigneeUserId: z.string().trim().min(1),
+});
+
 export const reviewAppealSchema = z.object({
-  status: z.enum(["upheld", "overturned"]),
+  status: z.enum(["upheld", "overturned", "approved", "rejected"]),
   reviewNotes: z.string().trim().min(5).max(500),
+  approvedAmount: z.coerce.number().min(0).optional(),
 });
 
 export const settleClaimSchema = z.object({
