@@ -118,16 +118,41 @@ export class QuoteService {
     return quote;
   }
 
-  async listQuotes(statusFilter?: string): Promise<QuoteRecord[]> {
+  async listQuotes(actor: PublicUser, statusFilter?: string): Promise<QuoteRecord[]> {
     const all = await this.repo.listQuotes();
-    if (!statusFilter) return all;
-    return all.filter((q) => q.status === statusFilter);
+    const scoped =
+      actor.role === "policyholder"
+        ? all.filter(
+            (q) => q.createdByUserId === actor.id || q.applicantEmail === actor.email
+          )
+        : all;
+
+    if (!statusFilter) return scoped;
+    return scoped.filter((q) => q.status === statusFilter);
   }
 
-  async getQuote(id: string): Promise<QuoteRecord> {
+  async getQuote(id: string, actor?: PublicUser, requestId?: string): Promise<QuoteRecord> {
     const quote = await this.repo.findQuoteById(id);
     if (!quote) {
       throw new AppError(404, "QUOTE_NOT_FOUND", "Quote was not found.");
+    }
+    if (
+      actor &&
+      actor.role === "policyholder" &&
+      quote.createdByUserId !== actor.id &&
+      quote.applicantEmail !== actor.email
+    ) {
+      await this.repo.appendAuditLog({
+        id: `aud-${crypto.randomUUID()}`,
+        timestamp: new Date().toISOString(),
+        actorUserId: actor.id,
+        actorRole: actor.role,
+        action: `Denied cross-user quote access ${quote.quoteNumber}${requestId ? ` [requestId=${requestId}]` : ""}`,
+        entityType: "quote",
+        entityId: quote.id,
+        outcome: "denied",
+      });
+      throw new AppError(403, "FORBIDDEN", "You do not have access to this quote.");
     }
     return quote;
   }

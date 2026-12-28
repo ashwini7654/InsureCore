@@ -87,6 +87,7 @@ export function createApp(options?: {
       quoteService,
       policyService,
       claimService,
+      listAuditLogs: () => repo.listAuditLogs(),
       requireAuth,
       requireRole,
     })

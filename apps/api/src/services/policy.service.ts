@@ -91,7 +91,7 @@ export class PolicyService {
     return scoped.filter((p) => p.status === statusFilter);
   }
 
-  async getPolicy(id: string, actor: PublicUser): Promise<PolicyRecord> {
+  async getPolicy(id: string, actor: PublicUser, requestId?: string): Promise<PolicyRecord> {
     const policy = await this.repo.findPolicyById(id);
     if (!policy) {
       throw new AppError(404, "POLICY_NOT_FOUND", "Policy was not found.");
@@ -101,6 +101,16 @@ export class PolicyService {
       policy.holderUserId !== actor.id &&
       policy.holderEmail !== actor.email
     ) {
+      await this.repo.appendAuditLog({
+        id: `aud-${crypto.randomUUID()}`,
+        timestamp: new Date().toISOString(),
+        actorUserId: actor.id,
+        actorRole: actor.role,
+        action: `Denied cross-user policy access ${policy.policyNumber}${requestId ? ` [requestId=${requestId}]` : ""}`,
+        entityType: "policy",
+        entityId: policy.id,
+        outcome: "denied",
+      });
       throw new AppError(403, "FORBIDDEN", "You do not have access to this policy.");
     }
     return policy;
