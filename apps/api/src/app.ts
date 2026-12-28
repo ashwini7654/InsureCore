@@ -3,9 +3,11 @@ import cors from "cors";
 import express from "express";
 import helmet from "helmet";
 import { loadConfig, type AppConfig } from "./config/env.js";
+import { createPgPool, verifyDatabaseConnection, type DbPoolLike } from "./db/pool.js";
 import { createAuthMiddleware } from "./middleware/auth.js";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler.js";
 import { requestIdMiddleware } from "./middleware/requestId.js";
+import { PostgresInsuranceRepository } from "./repositories/postgres.repository.js";
 import {
   InMemoryInsuranceRepository,
   type InsuranceRepository,
@@ -20,9 +22,14 @@ import { QuoteService } from "./services/quote.service.js";
 export function createApp(options?: {
   config?: AppConfig;
   repo?: InsuranceRepository;
+  dbPool?: DbPoolLike;
 }) {
   const config = options?.config ?? loadConfig();
-  const repo = options?.repo ?? new InMemoryInsuranceRepository();
+  const dbPool =
+    options?.dbPool ?? (config.databaseUrl ? createPgPool(config.databaseUrl) : undefined);
+  const repo =
+    options?.repo ??
+    (dbPool ? new PostgresInsuranceRepository(dbPool) : new InMemoryInsuranceRepository());
 
   const app = express();
   app.use(helmet());
@@ -45,10 +52,24 @@ export function createApp(options?: {
     });
   });
 
-  app.get("/ready", (req, res) => {
+  app.get("/ready", async (req, res) => {
+    if (dbPool) {
+      const ok = await verifyDatabaseConnection(dbPool);
+      if (!ok) {
+        res.status(503).json({
+          status: "unavailable",
+          service: "insurecore-api",
+          database: "disconnected",
+          requestId: req.requestId,
+        });
+        return;
+      }
+    }
+
     res.status(200).json({
       status: "ready",
       service: "insurecore-api",
+      database: dbPool ? "connected" : "in-memory",
       requestId: req.requestId,
     });
   });
