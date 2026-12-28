@@ -22,7 +22,7 @@ const ROLES: UserRole[] = [
 
 export default function LoginPage() {
   const router = useRouter();
-  const { setSessionUser, switchDemoRole } = useAuth();
+  const { setSessionUser } = useAuth();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -59,14 +59,9 @@ export default function LoginPage() {
     }
   };
 
-  const handleQuickRole = (selectedRole: UserRole) => {
-    switchDemoRole(selectedRole);
-    router.push(ROLE_PORTAL_ROUTES[selectedRole]);
-  };
-
   return (
-    <div className="mx-auto flex max-w-4xl flex-col gap-8 px-4 py-12 sm:px-6 lg:flex-row lg:py-16">
-      <div className="flex-1 rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
+    <div className="mx-auto max-w-lg px-4 py-12 sm:px-6 lg:py-16">
+      <div className="rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
         <div className="flex items-center gap-2.5">
           <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-700 text-white">
             <ShieldCheck className="h-5 w-5" aria-hidden="true" />
@@ -169,29 +164,6 @@ export default function LoginPage() {
           </Link>
         </p>
       </div>
-
-      <aside className="w-full rounded-2xl border border-slate-200 bg-slate-50 p-6 lg:w-80">
-        <h2 className="text-sm font-semibold text-slate-900">
-          Quick Sandbox Role Switch
-        </h2>
-        <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
-          Preview any role-restricted portal using synthetic accounts before connecting
-          external identity providers.
-        </p>
-        <div className="mt-4 space-y-2">
-          {ROLES.map((r) => (
-            <button
-              key={r}
-              type="button"
-              onClick={() => handleQuickRole(r)}
-              className="flex w-full items-center justify-between rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-left text-xs font-medium text-slate-700 transition hover:border-brand-300 hover:bg-brand-50/40"
-            >
-              <span>{ROLE_LABELS[r]}</span>
-              <span className="text-brand-700">Open →</span>
-            </button>
-          ))}
-        </div>
-      </aside>
     </div>
   );
 }

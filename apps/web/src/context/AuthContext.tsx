@@ -1,14 +1,12 @@
 "use client";
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
-import { SYNTHETIC_USERS } from "@/lib/mock-data";
-import type { AuthUser, UserRole } from "@/types/insurance";
+import type { AuthUser } from "@/types/insurance";
 
 interface AuthContextValue {
   user: AuthUser | null;
   isLoading: boolean;
   setSessionUser: (user: AuthUser | null) => void;
-  switchDemoRole: (role: UserRole) => void;
   logout: () => void;
 }
 
@@ -59,19 +57,12 @@ export function AuthProvider({
     }
   }, []);
 
-  const switchDemoRole = useCallback(
-    (role: UserRole) => {
-      setSessionUser(SYNTHETIC_USERS[role]);
-    },
-    [setSessionUser]
-  );
-
   const logout = useCallback(() => {
     setSessionUser(null);
   }, [setSessionUser]);
 
   return (
-    <AuthContext.Provider value={{ user, isLoading, setSessionUser, switchDemoRole, logout }}>
+    <AuthContext.Provider value={{ user, isLoading, setSessionUser, logout }}>
       {children}
     </AuthContext.Provider>
   );

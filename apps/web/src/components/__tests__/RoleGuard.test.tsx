@@ -1,12 +1,24 @@
 import React from "react";
-import { describe, expect, it } from "vitest";
-import { screen } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { screen, waitFor } from "@testing-library/react";
 import { RoleGuard } from "@/components/RoleGuard";
 import { SYNTHETIC_USERS } from "@/lib/mock-data";
 import { renderWithProviders } from "@/test-utils";
 
+const replaceMock = vi.fn();
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({
+    replace: replaceMock,
+  }),
+}));
+
 describe("RoleGuard authorization boundaries", () => {
-  it("prompts unauthenticated users to sign in", () => {
+  beforeEach(() => {
+    replaceMock.mockReset();
+  });
+
+  it("redirects unauthenticated users to /login without rendering protected content", async () => {
     renderWithProviders(
       <RoleGuard allowedRoles={["underwriter"]} portalTitle="Underwriter Workbench">
         <div>Secret Underwriting Queue</div>
@@ -14,9 +26,9 @@ describe("RoleGuard authorization boundaries", () => {
       { user: null }
     );
 
-    expect(
-      screen.getByRole("heading", { name: /sign in to access underwriter workbench/i })
-    ).toBeInTheDocument();
+    await waitFor(() => {
+      expect(replaceMock).toHaveBeenCalledWith("/login");
+    });
     expect(screen.queryByText("Secret Underwriting Queue")).not.toBeInTheDocument();
   });
 

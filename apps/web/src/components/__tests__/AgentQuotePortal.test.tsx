@@ -1,6 +1,12 @@
 import React from "react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { screen, waitFor } from "@testing-library/react";
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({
+    replace: vi.fn(),
+  }),
+}));
 import userEvent from "@testing-library/user-event";
 import { AgentQuotePortal } from "@/components/portals/AgentQuotePortal";
 import { resetSyntheticStore } from "@/lib/api-client";

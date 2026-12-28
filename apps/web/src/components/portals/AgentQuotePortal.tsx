@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, Calculator, CheckCircle2 } from "lucide-react";
+import { RoleGuard } from "@/components/RoleGuard";
 import { StatusBadge } from "@/components/StatusBadge";
 import { useAuth } from "@/context/AuthContext";
 import { insuranceApi } from "@/lib/api-client";
@@ -101,7 +102,11 @@ export function AgentQuotePortal({
   };
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
+    <RoleGuard
+      allowedRoles={["agent", "policyholder", "administrator"]}
+      portalTitle="Agent Quote Desk"
+    >
+      <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
       <div className="border-b border-slate-200 pb-6">
         <h1 className="text-2xl font-bold text-slate-900">Agent Quote Desk</h1>
         <p className="mt-1 text-sm text-slate-600">
@@ -369,6 +374,7 @@ export function AgentQuotePortal({
           </div>
         )}
       </section>
-    </div>
+      </div>
+    </RoleGuard>
   );
 }

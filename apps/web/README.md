@@ -37,7 +37,7 @@ Next.js App Router frontend for the **InsureCore** digital insurance policy, und
 ## Implemented Routes & Portals
 
 - `/` — Public InsureCore landing page (product catalog, platform overview, portal navigation)
-- `/login` & `/signup` — Role-aware authentication forms with Zod validation and sandbox role switcher
+- `/login` & `/signup` — Role-aware authentication forms with Zod validation connected to `/api/v1/auth/login` and `/api/v1/auth/signup`
 - `/portal/policyholder` — Policy overview, quote request shortcut, claim submission with evidence upload, and decision tracker
 - `/portal/agent` — Customer quote builder with live itemized premium breakdown preview
 - `/portal/underwriter` — Underwriting queue with risk indicators and approve/decline actions

@@ -6,7 +6,6 @@ import {
   INITIAL_POLICIES,
   INITIAL_QUOTES,
   INSURANCE_PRODUCTS,
-  SYNTHETIC_USERS,
 } from "@/lib/mock-data";
 import type {
   AdminKpiSummary,
@@ -27,7 +26,8 @@ import type {
   SignupInput,
 } from "@/lib/schemas";
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "";
+const API_BASE_URL =
+  process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api/v1";
 
 /**
  * In-memory synthetic store for standalone frontend execution before
@@ -71,39 +71,39 @@ async function tryBackendFetch<T>(path: string, init?: RequestInit): Promise<T |
   return (await response.json()) as T;
 }
 
+async function authRequest<T>(path: string, body: unknown): Promise<T> {
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    method: "POST",
+    credentials: "include",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(body),
+  });
+
+  if (!response.ok) {
+    let safeMessage = "Authentication failed. Please check your credentials and try again.";
+    try {
+      const payload = (await response.json()) as { message?: string };
+      if (payload?.message) safeMessage = payload.message;
+    } catch {
+      // Ignore unparseable error body
+    }
+    throw new Error(safeMessage);
+  }
+
+  return (await response.json()) as T;
+}
+
 export const insuranceApi = {
   async login(input: LoginInput): Promise<AuthUser> {
-    const remote = await tryBackendFetch<{ user: AuthUser }>("/auth/login", {
-      method: "POST",
-      body: JSON.stringify(input),
-    });
-    if (remote) return remote.user;
-
-    if (input.email.toLowerCase().includes("fail@")) {
-      throw new Error("Invalid email or password. Please check your credentials.");
-    }
-
-    const role: UserRole = input.role ?? "policyholder";
-    const template = SYNTHETIC_USERS[role];
-    return {
-      ...template,
-      email: input.email,
-    };
+    const data = await authRequest<{ user: AuthUser }>("/auth/login", input);
+    return data.user;
   },
 
   async signup(input: SignupInput): Promise<AuthUser> {
-    const remote = await tryBackendFetch<{ user: AuthUser }>("/auth/signup", {
-      method: "POST",
-      body: JSON.stringify(input),
-    });
-    if (remote) return remote.user;
-
-    return {
-      id: `usr-${Date.now()}`,
-      fullName: input.fullName,
-      email: input.email,
-      role: input.role,
-    };
+    const data = await authRequest<{ user: AuthUser }>("/auth/signup", input);
+    return data.user;
   },
 
   async listProducts(): Promise<InsuranceProduct[]> {
