@@ -15,6 +15,11 @@ describe("InsureCore Backend API Integration", () => {
     expect(readyRes.status).toBe(200);
     expect(readyRes.body.status).toBe("ready");
     expect(readyRes.headers["x-request-id"]).toBeTruthy();
+
+    const metricsRes = await request(app).get("/metrics");
+    expect(metricsRes.status).toBe(200);
+    expect(metricsRes.text).toContain("insurecore_http_requests_total");
+    expect(metricsRes.text).toContain("insurecore_process_uptime_seconds");
   });
 
   it("handles signup, login with httpOnly SameSite=Lax cookie, /me, and logout", async () => {
