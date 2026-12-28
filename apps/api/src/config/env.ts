@@ -7,6 +7,10 @@ export interface AppConfig {
   jwtRefreshSecret: string;
   jwtAccessExpiresIn: string;
   jwtRefreshExpiresIn: string;
+  webhookSecret: string;
+  storageBucket: string;
+  storageSigningSecret: string;
+  paymentSandboxUrl: string;
 }
 
 export function loadConfig(): AppConfig {
@@ -22,5 +26,12 @@ export function loadConfig(): AppConfig {
       process.env.JWT_REFRESH_SECRET || "dev-only-insurecore-refresh-key-change-me",
     jwtAccessExpiresIn: process.env.JWT_ACCESS_EXPIRES_IN || "15m",
     jwtRefreshExpiresIn: process.env.JWT_REFRESH_EXPIRES_IN || "7d",
+    webhookSecret:
+      process.env.WEBHOOK_SECRET || "dev-only-insurecore-webhook-secret-change-me",
+    storageBucket: process.env.STORAGE_BUCKET || "insurecore-claims-sandbox",
+    storageSigningSecret:
+      process.env.STORAGE_SIGNING_SECRET || "dev-only-storage-signing-secret",
+    paymentSandboxUrl:
+      process.env.PAYMENT_SANDBOX_URL || "https://sandbox-payments.insurecore.invalid",
   };
 }

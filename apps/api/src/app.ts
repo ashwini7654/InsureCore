@@ -14,6 +14,12 @@ import {
 } from "./repositories/store.js";
 import { createAuthRouter } from "./routes/auth.routes.js";
 import { createInsuranceRouter } from "./routes/insurance.routes.js";
+import { createIntegrationsRouter } from "./routes/integrations.routes.js";
+import { IdentityVerificationMockAdapter } from "./modules/integrations/identity.adapter.js";
+import { NotificationSandboxAdapter } from "./modules/integrations/notification.adapter.js";
+import { PaymentSandboxAdapter } from "./modules/integrations/payment.adapter.js";
+import { ObjectStorageSandboxAdapter } from "./modules/integrations/storage.adapter.js";
+import { WebhookService } from "./modules/integrations/webhook.service.js";
 import { AuthService } from "./services/auth.service.js";
 import { ClaimService } from "./services/claim.service.js";
 import { PolicyService } from "./services/policy.service.js";
@@ -80,7 +86,28 @@ export function createApp(options?: {
   const claimService = new ClaimService(repo);
   const { requireAuth, requireRole } = createAuthMiddleware(config, repo);
 
+  const webhookService = new WebhookService(config.webhookSecret);
+  const paymentAdapter = new PaymentSandboxAdapter();
+  const storageAdapter = new ObjectStorageSandboxAdapter(
+    config.storageBucket,
+    config.storageSigningSecret
+  );
+  const identityAdapter = new IdentityVerificationMockAdapter();
+  const notificationAdapter = new NotificationSandboxAdapter();
+
   app.use("/api/v1/auth", createAuthRouter(authService, requireAuth, config));
+  app.use(
+    "/api/v1",
+    createIntegrationsRouter({
+      webhookService,
+      paymentAdapter,
+      storageAdapter,
+      identityAdapter,
+      notificationAdapter,
+      requireAuth,
+      requireRole,
+    })
+  );
   app.use(
     "/api/v1",
     createInsuranceRouter({
