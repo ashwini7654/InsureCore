@@ -7,6 +7,7 @@ import { createPgPool, verifyDatabaseConnection, type DbPoolLike } from "./db/po
 import { createAuthMiddleware } from "./middleware/auth.js";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler.js";
 import { requestIdMiddleware } from "./middleware/requestId.js";
+import { MetricsRegistry } from "./utils/metrics.js";
 import { PostgresInsuranceRepository } from "./repositories/postgres.repository.js";
 import {
   InMemoryInsuranceRepository,
@@ -45,9 +46,16 @@ export function createApp(options?: {
       credentials: true,
     })
   );
+  const metrics = new MetricsRegistry();
   app.use(express.json({ limit: "1mb" }));
   app.use(cookieParser());
   app.use(requestIdMiddleware);
+  app.use(metrics.middleware());
+
+  app.get("/metrics", (_req, res) => {
+    res.setHeader("Content-Type", "text/plain; version=0.0.4; charset=utf-8");
+    res.status(200).send(metrics.renderPrometheus());
+  });
 
   // Health & Readiness Probes
   app.get("/health", (req, res) => {
