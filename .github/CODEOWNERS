@@ -1,0 +1,23 @@
+# InsureCore CODEOWNERS
+# Critical domain, security, schema, and infrastructure paths require owner review.
+
+# Default repository owner
+* @ashwini7654
+
+# Actuarial & Rating / Eligibility Rules
+/services/python-engine/app/rules.py @ashwini7654
+/services/python-engine/app/engine.py @ashwini7654
+
+# Database Migrations & Schema
+/apps/api/db/migrations/ @ashwini7654
+
+# Claims State Machine
+/apps/api/src/modules/claims/workflow.ts @ashwini7654
+
+# Authentication, Authorization & Security Controls
+/apps/api/src/middleware/ @ashwini7654
+/apps/api/src/utils/security.ts @ashwini7654
+
+# Infrastructure & CI/CD
+/infra/ @ashwini7654
+/.github/workflows/ @ashwini7654
