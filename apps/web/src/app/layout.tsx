@@ -8,6 +8,10 @@ export const metadata: Metadata = {
   title: "InsureCore | Digital Insurance Policy, Underwriting & Claims Platform",
   description:
     "Modern policy administration, transparent risk underwriting, and evidence-backed claims management for policyholders, agents, and insurers.",
+  icons: {
+    icon: "/icon.png",
+    apple: "/icon.png",
+  },
 };
 
 export default function RootLayout({

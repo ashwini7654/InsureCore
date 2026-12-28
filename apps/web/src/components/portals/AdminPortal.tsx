@@ -6,7 +6,7 @@ import { BarChart3, Clock, FileCheck2, Shield, TrendingUp } from "lucide-react";
 import { RoleGuard } from "@/components/RoleGuard";
 import { StatusBadge } from "@/components/StatusBadge";
 import { insuranceApi } from "@/lib/api-client";
-import { ROLE_LABELS } from "@/lib/mock-data";
+import { ROLE_LABELS } from "@/lib/constants";
 
 const PRODUCT_MIX = [
   { label: "Commercial Property", sharePercent: 38, color: "bg-brand-600" },
