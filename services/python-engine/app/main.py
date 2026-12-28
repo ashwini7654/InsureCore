@@ -47,6 +47,18 @@ async def safe_unhandled_exception_handler(_request: Request, _exc: Exception) -
     )
 
 
+@app.get("/")
+def root() -> dict[str, str]:
+    return {
+        "service": "insurecore-python-engine",
+        "status": "ok",
+        "rule_version": ACTIVE_RULE_VERSION,
+        "docs": "/docs",
+        "health": "/health",
+        "rules": "/api/v1/rules",
+    }
+
+
 @app.get("/health")
 def health() -> dict[str, str]:
     return {"status": "ok", "service": "insurecore-python-engine"}

@@ -61,7 +61,19 @@ export function createApp(options?: {
     res.status(200).send(metrics.renderPrometheus());
   });
 
-  // Health & Readiness Probes
+  // Root & Health / Readiness Probes
+  app.get("/", (req, res) => {
+    res.status(200).json({
+      service: "insurecore-api",
+      status: "ok",
+      health: "/health",
+      ready: "/ready",
+      metrics: "/metrics",
+      apiBase: "/api/v1",
+      requestId: req.requestId,
+    });
+  });
+
   app.get("/health", (req, res) => {
     res.status(200).json({
       status: "ok",
