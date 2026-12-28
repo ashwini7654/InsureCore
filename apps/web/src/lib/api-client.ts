@@ -45,12 +45,23 @@ export function resetSyntheticStore(): void {
   auditStore = [...INITIAL_AUDIT_LOGS];
 }
 
+interface ApiEnvelope<T> {
+  success: boolean;
+  requestId?: string;
+  data?: T;
+  error?: {
+    code?: string;
+    message?: string;
+  };
+}
+
 async function tryBackendFetch<T>(path: string, init?: RequestInit): Promise<T | null> {
   if (!API_BASE_URL || typeof window === "undefined") return null;
   if (process.env.NEXT_PUBLIC_USE_API !== "true") return null;
 
   const response = await fetch(`${API_BASE_URL}${path}`, {
     ...init,
+    credentials: "include",
     headers: {
       "Content-Type": "application/json",
       ...(init?.headers ?? {}),
@@ -60,15 +71,20 @@ async function tryBackendFetch<T>(path: string, init?: RequestInit): Promise<T |
   if (!response.ok) {
     let safeMessage = "Request failed. Please verify your input and try again.";
     try {
-      const payload = (await response.json()) as { message?: string };
-      if (payload?.message) safeMessage = payload.message;
+      const payload = (await response.json()) as ApiEnvelope<unknown> & { message?: string };
+      if (payload?.error?.message) safeMessage = payload.error.message;
+      else if (payload?.message) safeMessage = payload.message;
     } catch {
       // Ignore unparseable error body
     }
     throw new Error(safeMessage);
   }
 
-  return (await response.json()) as T;
+  const payload = (await response.json()) as ApiEnvelope<T> | T;
+  if (payload && typeof payload === "object" && "success" in payload && "data" in payload) {
+    return (payload as ApiEnvelope<T>).data as T;
+  }
+  return payload as T;
 }
 
 async function authRequest<T>(path: string, body: unknown): Promise<T> {
@@ -84,15 +100,20 @@ async function authRequest<T>(path: string, body: unknown): Promise<T> {
   if (!response.ok) {
     let safeMessage = "Authentication failed. Please check your credentials and try again.";
     try {
-      const payload = (await response.json()) as { message?: string };
-      if (payload?.message) safeMessage = payload.message;
+      const payload = (await response.json()) as ApiEnvelope<unknown> & { message?: string };
+      if (payload?.error?.message) safeMessage = payload.error.message;
+      else if (payload?.message) safeMessage = payload.message;
     } catch {
       // Ignore unparseable error body
     }
     throw new Error(safeMessage);
   }
 
-  return (await response.json()) as T;
+  const payload = (await response.json()) as ApiEnvelope<T> | T;
+  if (payload && typeof payload === "object" && "success" in payload && "data" in payload) {
+    return (payload as ApiEnvelope<T>).data as T;
+  }
+  return payload as T;
 }
 
 export const insuranceApi = {
@@ -194,6 +215,12 @@ export const insuranceApi = {
     if (actor.role !== "underwriter" && actor.role !== "administrator") {
       throw new Error("You are not authorized to make underwriting decisions.");
     }
+
+    const remote = await tryBackendFetch<Quote>(`/quotes/${quoteId}/review`, {
+      method: "POST",
+      body: JSON.stringify({ decision, notes }),
+    });
+    if (remote) return remote;
 
     const target = quotesStore.find((q) => q.id === quoteId);
     if (!target) {
@@ -336,6 +363,18 @@ export const insuranceApi = {
   async markClaimSettled(claimId: string, actor: AuthUser): Promise<Claim> {
     if (actor.role !== "finance_officer" && actor.role !== "administrator") {
       throw new Error("Only authorized finance officers can release claim settlements.");
+    }
+
+    const remote = await tryBackendFetch<{ id: string }>("/settlements", {
+      method: "POST",
+      headers: {
+        "Idempotency-Key": `web-stl-${claimId}`,
+      },
+      body: JSON.stringify({ claimId }),
+    });
+    if (remote) {
+      const refreshed = await tryBackendFetch<Claim>(`/claims/${claimId}`);
+      if (refreshed) return refreshed;
     }
 
     const target = claimsStore.find((c) => c.id === claimId);

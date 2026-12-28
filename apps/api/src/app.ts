@@ -19,8 +19,10 @@ import { createIntegrationsRouter } from "./routes/integrations.routes.js";
 import { IdentityVerificationMockAdapter } from "./modules/integrations/identity.adapter.js";
 import { NotificationSandboxAdapter } from "./modules/integrations/notification.adapter.js";
 import { PaymentSandboxAdapter } from "./modules/integrations/payment.adapter.js";
+import { PythonEngineClient } from "./modules/integrations/engine.client.js";
 import { ObjectStorageSandboxAdapter } from "./modules/integrations/storage.adapter.js";
 import { WebhookService } from "./modules/integrations/webhook.service.js";
+import { JobDispatcher } from "./modules/jobs/queue.js";
 import { AuthService } from "./services/auth.service.js";
 import { ClaimService } from "./services/claim.service.js";
 import { PolicyService } from "./services/policy.service.js";
@@ -30,6 +32,8 @@ export function createApp(options?: {
   config?: AppConfig;
   repo?: InsuranceRepository;
   dbPool?: DbPoolLike;
+  engineClient?: PythonEngineClient;
+  jobDispatcher?: JobDispatcher;
 }) {
   const config = options?.config ?? loadConfig();
   const dbPool =
@@ -88,8 +92,14 @@ export function createApp(options?: {
     });
   });
 
+  const engineClient =
+    options?.engineClient ??
+    (config.pythonEngineUrl ? new PythonEngineClient(config.pythonEngineUrl) : undefined);
+  const jobDispatcher =
+    options?.jobDispatcher ?? new JobDispatcher(config.redisUrl);
+
   const authService = new AuthService(repo, config);
-  const quoteService = new QuoteService(repo);
+  const quoteService = new QuoteService(repo, engineClient);
   const policyService = new PolicyService(repo);
   const claimService = new ClaimService(repo);
   const { requireAuth, requireRole } = createAuthMiddleware(config, repo);
@@ -131,5 +141,5 @@ export function createApp(options?: {
   app.use(notFoundHandler);
   app.use(errorHandler);
 
-  return { app, repo, config };
+  return { app, repo, config, jobDispatcher };
 }

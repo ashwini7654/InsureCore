@@ -3,6 +3,8 @@ export interface AppConfig {
   nodeEnv: string;
   corsOrigin: string;
   databaseUrl?: string;
+  redisUrl?: string;
+  pythonEngineUrl?: string;
   jwtAccessSecret: string;
   jwtRefreshSecret: string;
   jwtAccessExpiresIn: string;
@@ -20,6 +22,8 @@ export function loadConfig(): AppConfig {
     nodeEnv,
     corsOrigin: process.env.CORS_ORIGIN || "http://localhost:3000",
     databaseUrl: process.env.DATABASE_URL || undefined,
+    redisUrl: process.env.REDIS_URL || undefined,
+    pythonEngineUrl: process.env.PYTHON_ENGINE_URL || undefined,
     jwtAccessSecret:
       process.env.JWT_ACCESS_SECRET || "dev-only-insurecore-access-key-change-me",
     jwtRefreshSecret:

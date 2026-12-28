@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import type { PythonEngineClient } from "../modules/integrations/engine.client.js";
 import type { InsuranceRepository } from "../repositories/store.js";
 import type {
   InsuranceProduct,
@@ -37,7 +38,10 @@ function calculateBreakdown(
 }
 
 export class QuoteService {
-  constructor(private readonly repo: InsuranceRepository) {}
+  constructor(
+    private readonly repo: InsuranceRepository,
+    private readonly engineClient?: PythonEngineClient
+  ) {}
 
   async listProducts(): Promise<InsuranceProduct[]> {
     return this.repo.listProducts();
@@ -71,12 +75,26 @@ export class QuoteService {
       );
     }
 
-    const breakdown = calculateBreakdown(
-      product,
-      input.coverageAmount,
-      input.deductible,
-      input.riskRegion
-    );
+    let breakdown: PremiumBreakdown;
+    let ruleVersion = "local-fallback";
+    if (this.engineClient) {
+      const rated = await this.engineClient.rateQuote({
+        product_code: product.code,
+        coverage_amount: input.coverageAmount,
+        deductible: input.deductible,
+        risk_region: input.riskRegion,
+      });
+      breakdown = rated.breakdown;
+      ruleVersion = rated.ruleVersion;
+    } else {
+      breakdown = calculateBreakdown(
+        product,
+        input.coverageAmount,
+        input.deductible,
+        input.riskRegion
+      );
+    }
+
     const riskScore =
       input.riskRegion === "low" ? 28 : input.riskRegion === "moderate" ? 56 : 79;
 
@@ -109,7 +127,7 @@ export class QuoteService {
       timestamp: new Date().toISOString(),
       actorUserId: actor.id,
       actorRole: actor.role,
-      action: `Created quote ${quote.quoteNumber}`,
+      action: `Created quote ${quote.quoteNumber} (ruleVersion=${ruleVersion})`,
       entityType: "quote",
       entityId: quote.id,
       outcome: "success",
