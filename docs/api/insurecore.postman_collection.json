@@ -1,0 +1,321 @@
+{
+  "info": {
+    "name": "InsureCore Platform API Collection",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Complete API collection for InsureCore Express API and Python FastAPI Rating & Analytics Engine."
+  },
+  "item": [
+    {
+      "name": "Health & Auth",
+      "item": [
+        {
+          "name": "API Health",
+          "request": { "method": "GET", "url": "{{baseUrl}}/health" }
+        },
+        {
+          "name": "API Ready",
+          "request": { "method": "GET", "url": "{{baseUrl}}/ready" }
+        },
+        {
+          "name": "Auth Signup",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/auth/signup",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"Maya Lin\",\n  \"email\": \"maya.lin@example.com\",\n  \"password\": \"Password1\",\n  \"role\": \"policyholder\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Auth Login",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"maya.lin@example.com\",\n  \"password\": \"Password1\",\n  \"role\": \"policyholder\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Auth Me",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/auth/me" }
+        },
+        {
+          "name": "Auth Logout",
+          "request": { "method": "POST", "url": "{{baseUrl}}/api/v1/auth/logout" }
+        }
+      ]
+    },
+    {
+      "name": "Products & Quotes",
+      "item": [
+        {
+          "name": "List Products",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/products" }
+        },
+        {
+          "name": "Create Quote",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/quotes",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"productId\": \"prod-auto-comp\",\n  \"applicantName\": \"Maya Lin\",\n  \"applicantEmail\": \"maya.lin@example.com\",\n  \"coverageAmount\": 50000,\n  \"deductible\": 1000,\n  \"riskRegion\": \"low\",\n  \"effectiveDate\": \"2026-05-01\"\n}"
+            }
+          }
+        },
+        {
+          "name": "List Quotes",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/quotes?page=1&limit=20" }
+        },
+        {
+          "name": "Underwriter Review Quote",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/quotes/{{quoteId}}/review",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"decision\": \"approved\",\n  \"notes\": \"Risk verified\"\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Policies",
+      "item": [
+        {
+          "name": "Issue Policy from Quote",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/policies",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"quoteId\": \"{{quoteId}}\"\n}"
+            }
+          }
+        },
+        {
+          "name": "List Policies",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/policies" }
+        },
+        {
+          "name": "Renew Policy",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/policies/{{policyId}}/renew",
+            "body": { "mode": "raw", "raw": "{}" }
+          }
+        },
+        {
+          "name": "Endorse Policy",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/policies/{{policyId}}/endorsements",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Increase coverage limit\",\n  \"coverageDelta\": 25000,\n  \"effectiveDate\": \"2026-06-01\"\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Claims, Appeals & Settlements",
+      "item": [
+        {
+          "name": "Submit Claim",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/claims",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"policyId\": \"{{policyId}}\",\n  \"incidentDate\": \"2026-05-15\",\n  \"incidentType\": \"Windshield impact\",\n  \"claimedAmount\": 2400,\n  \"description\": \"Highway debris cracked windshield and sensor housing.\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Register Claim Evidence",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/claims/{{claimId}}/evidence",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fileName\": \"repair-estimate.pdf\",\n  \"fileType\": \"application/pdf\",\n  \"fileSizeKb\": 310\n}"
+            }
+          }
+        },
+        {
+          "name": "Get Claim Evidence",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/claims/{{claimId}}/evidence" }
+        },
+        {
+          "name": "Run Completeness Check",
+          "request": { "method": "POST", "url": "{{baseUrl}}/api/v1/claims/{{claimId}}/completeness-check" }
+        },
+        {
+          "name": "Assign Claim",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/claims/{{claimId}}/assign",
+            "body": { "mode": "raw", "raw": "{\n  \"assigneeUserId\": \"{{claimsOfficerId}}\"\n}" }
+          }
+        },
+        {
+          "name": "Assess Claim",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/claims/{{claimId}}/assessment",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"decision\": \"approved\",\n  \"approvedAmount\": 1400,\n  \"rationale\": \"Approved net of $1,000 deductible.\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Submit Appeal",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/appeals",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"claimId\": \"{{claimId}}\",\n  \"reason\": \"Providing timestamped body-shop inspection report.\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Review Appeal",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/appeals/{{appealId}}/review",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"approved\",\n  \"approvedAmount\": 1400,\n  \"reviewNotes\": \"Documentation verified.\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Settle Claim (Idempotent)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "{{idempotencyKey}}" }
+            ],
+            "url": "{{baseUrl}}/api/v1/settlements",
+            "body": { "mode": "raw", "raw": "{\n  \"claimId\": \"{{claimId}}\"\n}" }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Webhooks & Admin",
+      "item": [
+        {
+          "name": "Payments Webhook (HMAC Signed)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Webhook-Signature", "value": "{{webhookSignature}}" }
+            ],
+            "url": "{{baseUrl}}/api/v1/webhooks/payments",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"eventId\": \"evt-pay-001\",\n  \"eventType\": \"payment.settled\",\n  \"entityId\": \"stl-101\",\n  \"status\": \"paid\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Integrations Status (Admin)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/integrations/status" }
+        },
+        {
+          "name": "Audit Logs (Admin)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/audit-logs" }
+        }
+      ]
+    },
+    {
+      "name": "Python Rating & Analytics Engine",
+      "item": [
+        {
+          "name": "List Rating Rules",
+          "request": { "method": "GET", "url": "{{engineUrl}}/api/v1/rules" }
+        },
+        {
+          "name": "Rate Quote (Decimal)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{engineUrl}}/api/v1/rating/quote",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"product_code\": \"AUTO-COMP-2026\",\n  \"coverage_amount\": \"55000.00\",\n  \"deductible\": \"1000.00\",\n  \"risk_region\": \"moderate\",\n  \"profile_tier\": \"standard\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Check Policy Eligibility",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{engineUrl}}/api/v1/eligibility/policy",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"product_code\": \"AUTO-COMP-2026\",\n  \"policy_status\": \"active\",\n  \"effective_date\": \"2026-01-01\",\n  \"expiry_date\": \"2026-12-31\",\n  \"incident_date\": \"2026-06-15\",\n  \"peril\": \"collision\",\n  \"coverage_limit\": \"50000.00\",\n  \"claimed_amount\": \"3000.00\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Rate Claim Payout",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{engineUrl}}/api/v1/rating/claim",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"product_code\": \"PROP-COMM-2026\",\n  \"policy_status\": \"active\",\n  \"effective_date\": \"2026-01-01\",\n  \"expiry_date\": \"2026-12-31\",\n  \"incident_date\": \"2026-06-15\",\n  \"peril\": \"fire\",\n  \"coverage_limit\": \"25000.00\",\n  \"deductible\": \"2500.00\",\n  \"claimed_amount\": \"28400.00\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Claims Summary (Advisory)",
+          "request": { "method": "GET", "url": "{{engineUrl}}/api/v1/analytics/claims/summary" }
+        },
+        {
+          "name": "Claims Anomalies (Advisory)",
+          "request": { "method": "GET", "url": "{{engineUrl}}/api/v1/analytics/claims/anomalies?min_score=40" }
+        },
+        {
+          "name": "Risk Report (Advisory)",
+          "request": { "method": "GET", "url": "{{engineUrl}}/api/v1/analytics/risk-report" }
+        },
+        {
+          "name": "Evaluate Custom Claims Dataset",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{engineUrl}}/api/v1/analytics/claims/evaluate",
+            "body": { "mode": "raw", "raw": "{\n  \"claims\": [],\n  \"min_anomaly_score\": 40\n}" }
+          }
+        }
+      ]
+    }
+  ]
+}
