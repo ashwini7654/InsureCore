@@ -16,7 +16,28 @@ import { AppError } from "../utils/errors.js";
 import { recordSecurityAudit } from "../utils/security.js";
 
 export class ClaimService {
+  private readonly claimLocks = new Map<string, Promise<void>>();
+
   constructor(private readonly repo: InsuranceRepository) {}
+
+  private async withClaimLock<T>(claimId: string, fn: () => Promise<T>): Promise<T> {
+    const previous = this.claimLocks.get(claimId) ?? Promise.resolve();
+    let release!: () => void;
+    const current = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    this.claimLocks.set(claimId, previous.then(() => current));
+
+    await previous;
+    try {
+      return await fn();
+    } finally {
+      release();
+      if (this.claimLocks.get(claimId) === current) {
+        this.claimLocks.delete(claimId);
+      }
+    }
+  }
 
   async submitClaim(
     input: {
@@ -45,7 +66,38 @@ export class ClaimService {
       throw new AppError(409, "POLICY_INACTIVE", "Cannot submit a claim on an inactive policy.");
     }
 
+    if (input.incidentDate < policy.effectiveDate || input.incidentDate > policy.expiryDate) {
+      throw new AppError(
+        422,
+        "INCIDENT_OUTSIDE_POLICY_PERIOD",
+        `Incident date ${input.incidentDate} is outside policy effective period (${policy.effectiveDate} to ${policy.expiryDate}).`
+      );
+    }
+
+    if (input.claimedAmount > policy.coverageAmount) {
+      throw new AppError(
+        422,
+        "COVERAGE_LIMIT_EXCEEDED",
+        `Claimed amount ($${input.claimedAmount}) exceeds policy coverage limit ($${policy.coverageAmount}).`
+      );
+    }
+
     const existingClaims = await this.repo.listClaims();
+    const duplicate = existingClaims.find(
+      (c) =>
+        c.policyId === policy.id &&
+        c.status !== "rejected" &&
+        c.incidentDate === input.incidentDate &&
+        c.claimedAmount === input.claimedAmount &&
+        c.incidentType.toLowerCase() === input.incidentType.trim().toLowerCase()
+    );
+    if (duplicate) {
+      throw new AppError(
+        409,
+        "DUPLICATE_CLAIM",
+        `A matching claim (${duplicate.claimNumber}) for this policy, incident date, and amount already exists.`
+      );
+    }
     const claim: ClaimRecord = {
       id: `clm-${crypto.randomUUID()}`,
       claimNumber: `CLM-2026-${String(existingClaims.length + 7001).padStart(4, "0")}`,
@@ -295,57 +347,59 @@ export class ClaimService {
     actor: PublicUser,
     requestId?: string
   ): Promise<ClaimRecord> {
-    const claim = await this.repo.findClaimById(claimId);
-    if (!claim) {
-      throw new AppError(404, "CLAIM_NOT_FOUND", "Claim was not found.");
-    }
+    return this.withClaimLock(claimId, async () => {
+      const claim = await this.repo.findClaimById(claimId);
+      if (!claim) {
+        throw new AppError(404, "CLAIM_NOT_FOUND", "Claim was not found.");
+      }
 
-    if (
-      input.decision === "approved" &&
-      (claim.status === "approved" || claim.status === "settled")
-    ) {
-      throw new AppError(
-        409,
-        "DUPLICATE_CLAIM_APPROVAL",
-        "Claim has already been approved or settled and cannot be approved again."
-      );
-    }
+      if (
+        input.decision === "approved" &&
+        (claim.status === "approved" || claim.status === "settled")
+      ) {
+        throw new AppError(
+          409,
+          "DUPLICATE_CLAIM_APPROVAL",
+          "Claim has already been approved or settled and cannot be approved again."
+        );
+      }
 
-    assertTransitionAllowed(claim.status, input.decision);
+      assertTransitionAllowed(claim.status, input.decision);
 
-    const approvedAmount =
-      input.decision === "approved"
-        ? input.approvedAmount ?? claim.claimedAmount
-        : undefined;
+      const approvedAmount =
+        input.decision === "approved"
+          ? input.approvedAmount ?? claim.claimedAmount
+          : undefined;
 
-    const updated: ClaimRecord = {
-      ...claim,
-      status: input.decision,
-      approvedAmount,
-      version: (claim.version ?? 1) + 1,
-      assessment: {
-        id: `asm-${crypto.randomUUID()}`,
-        claimId: claim.id,
-        decision: input.decision,
+      const updated: ClaimRecord = {
+        ...claim,
+        status: input.decision,
         approvedAmount,
-        rationale: input.rationale,
-        assessedByUserId: actor.id,
-        assessedAt: new Date().toISOString(),
-      },
-    };
+        version: (claim.version ?? 1) + 1,
+        assessment: {
+          id: `asm-${crypto.randomUUID()}`,
+          claimId: claim.id,
+          decision: input.decision,
+          approvedAmount,
+          rationale: input.rationale,
+          assessedByUserId: actor.id,
+          assessedAt: new Date().toISOString(),
+        },
+      };
 
-    await this.repo.saveClaim(updated);
-    await recordSecurityAudit(this.repo, {
-      actorUserId: actor.id,
-      actorRole: actor.role,
-      action: `Transitioned claim ${claim.claimNumber} ${claim.status} -> ${input.decision} (${input.rationale})`,
-      entityType: "claim",
-      entityId: claim.id,
-      outcome: "success",
-      requestId,
+      await this.repo.saveClaim(updated);
+      await recordSecurityAudit(this.repo, {
+        actorUserId: actor.id,
+        actorRole: actor.role,
+        action: `Transitioned claim ${claim.claimNumber} ${claim.status} -> ${input.decision} (${input.rationale})`,
+        entityType: "claim",
+        entityId: claim.id,
+        outcome: "success",
+        requestId,
+      });
+
+      return updated;
     });
-
-    return updated;
   }
 
   async submitAppeal(
@@ -472,61 +526,63 @@ export class ClaimService {
       );
     }
 
-    const existingByKey = await this.repo.findSettlementByIdempotencyKey(idempotencyKey);
-    if (existingByKey) {
-      if (existingByKey.claimId !== input.claimId) {
+    return this.withClaimLock(input.claimId, async () => {
+      const existingByKey = await this.repo.findSettlementByIdempotencyKey(idempotencyKey);
+      if (existingByKey) {
+        if (existingByKey.claimId !== input.claimId) {
+          throw new AppError(
+            409,
+            "IDEMPOTENCY_KEY_CONFLICT",
+            "Idempotency-Key was already used for a different claim."
+          );
+        }
+        return existingByKey;
+      }
+
+      const existingForClaim = await this.repo.findSettlementByClaimId(input.claimId);
+      if (existingForClaim) {
         throw new AppError(
           409,
-          "IDEMPOTENCY_KEY_CONFLICT",
-          "Idempotency-Key was already used for a different claim."
+          "DUPLICATE_SETTLEMENT",
+          "A settlement payout has already been recorded for this claim."
         );
       }
-      return existingByKey;
-    }
 
-    const existingForClaim = await this.repo.findSettlementByClaimId(input.claimId);
-    if (existingForClaim) {
-      throw new AppError(
-        409,
-        "DUPLICATE_SETTLEMENT",
-        "A settlement payout has already been recorded for this claim."
-      );
-    }
+      const claim = await this.repo.findClaimById(input.claimId);
+      if (!claim) {
+        throw new AppError(404, "CLAIM_NOT_FOUND", "Claim was not found.");
+      }
 
-    const claim = await this.repo.findClaimById(input.claimId);
-    if (!claim) {
-      throw new AppError(404, "CLAIM_NOT_FOUND", "Claim was not found.");
-    }
+      assertTransitionAllowed(claim.status, "settled");
 
-    assertTransitionAllowed(claim.status, "settled");
+      const payoutAmount = input.amount ?? claim.approvedAmount ?? claim.claimedAmount;
+      const settlement: SettlementRecord = {
+        id: `stl-${crypto.randomUUID()}`,
+        claimId: claim.id,
+        amount: payoutAmount,
+        status: "paid",
+        idempotencyKey,
+        authorizedByUserId: actor.id,
+        paidAt: new Date().toISOString(),
+      };
 
-    const payoutAmount = input.amount ?? claim.approvedAmount ?? claim.claimedAmount;
-    const settlement: SettlementRecord = {
-      id: `stl-${crypto.randomUUID()}`,
-      claimId: claim.id,
-      amount: payoutAmount,
-      status: "paid",
-      idempotencyKey,
-      authorizedByUserId: actor.id,
-      paidAt: new Date().toISOString(),
-    };
+      await this.repo.saveSettlement(settlement);
+      await this.repo.saveClaim({
+        ...claim,
+        status: "settled",
+        version: (claim.version ?? 1) + 1,
+      });
+      await recordSecurityAudit(this.repo, {
+        actorUserId: actor.id,
+        actorRole: actor.role,
+        action: `Transitioned claim ${claim.claimNumber} ${claim.status} -> settled ($${payoutAmount})`,
+        entityType: "settlement",
+        entityId: settlement.id,
+        outcome: "success",
+        requestId,
+      });
 
-    await this.repo.saveSettlement(settlement);
-    await this.repo.saveClaim({
-      ...claim,
-      status: "settled",
-      version: (claim.version ?? 1) + 1,
+      return settlement;
     });
-    await recordSecurityAudit(this.repo, {
-      actorUserId: actor.id,
-      actorRole: actor.role,
-      action: `Transitioned claim ${claim.claimNumber} ${claim.status} -> settled ($${payoutAmount})`,
-      entityType: "settlement",
-      entityId: settlement.id,
-      outcome: "success",
-      requestId,
-    });
-
-    return settlement;
   }
 }
