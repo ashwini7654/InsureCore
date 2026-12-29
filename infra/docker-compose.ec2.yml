@@ -1,0 +1,122 @@
+name: insurecore
+
+networks:
+  insurecore_net:
+    driver: bridge
+
+volumes:
+  insurecore_redis_data:
+
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: insurecore-redis
+    command: ["redis-server", "--appendonly", "yes"]
+    restart: unless-stopped
+    volumes:
+      - insurecore_redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks:
+      - insurecore_net
+
+  engine:
+    build:
+      context: ../services/python-engine
+      dockerfile: Dockerfile
+    container_name: insurecore-engine
+    restart: unless-stopped
+    environment:
+      APP_ENV: production
+      DEFAULT_RULE_VERSION: ${DEFAULT_RULE_VERSION:-2026.1.0}
+    ports:
+      - "127.0.0.1:8001:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; r = urllib.request.urlopen('http://127.0.0.1:8000/health'); exit(0 if r.status == 200 else 1)"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+    networks:
+      - insurecore_net
+
+  api:
+    build:
+      context: ../apps/api
+      dockerfile: Dockerfile
+    container_name: insurecore-api
+    restart: unless-stopped
+    environment:
+      PORT: 4000
+      NODE_ENV: production
+      CORS_ORIGIN: ${CORS_ORIGIN:-https://insurecore.ashx.site}
+      DATABASE_URL: ${DATABASE_URL}
+      REDIS_URL: redis://redis:6379
+      PYTHON_ENGINE_URL: http://engine:8000
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET}
+      JWT_ACCESS_EXPIRES_IN: ${JWT_ACCESS_EXPIRES_IN:-15m}
+      JWT_REFRESH_EXPIRES_IN: ${JWT_REFRESH_EXPIRES_IN:-7d}
+      WEBHOOK_SECRET: ${WEBHOOK_SECRET:-${WEBHOOK_SIGNING_SECRET}}
+      STORAGE_BUCKET: ${STORAGE_BUCKET}
+      STORAGE_SIGNING_SECRET: ${STORAGE_SIGNING_SECRET}
+    ports:
+      - "127.0.0.1:4001:4000"
+    depends_on:
+      redis:
+        condition: service_healthy
+      engine:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+    networks:
+      - insurecore_net
+
+  worker:
+    build:
+      context: ../apps/api
+      dockerfile: Dockerfile
+    container_name: insurecore-worker
+    command: ["node", "dist/worker.js"]
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: ${DATABASE_URL}
+      REDIS_URL: redis://redis:6379
+      STORAGE_BUCKET: ${STORAGE_BUCKET}
+      STORAGE_SIGNING_SECRET: ${STORAGE_SIGNING_SECRET}
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      - insurecore_net
+
+  web:
+    build:
+      context: ../apps/web
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-https://insurecore.ashx.site/api/v1}
+        NEXT_PUBLIC_ANALYTICS_URL: ${NEXT_PUBLIC_ANALYTICS_URL:-https://insurecore.ashx.site/analytics/api/v1}
+    container_name: insurecore-web
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+    ports:
+      - "127.0.0.1:3001:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    networks:
+      - insurecore_net
